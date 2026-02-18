@@ -1,0 +1,4 @@
+MafiaGame/node_modules/
+*.log
+.DS_Store
+MafiaGame/database.db
