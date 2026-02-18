@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Patient Zero - Game Hub</title>
+    <script src="/socket.io/socket.io.js"></script>
+    <style>
+        body { margin: 0; font-family: 'Courier New', monospace; background: #111; color: white; overflow: hidden; }
+
+        /* SCREENS */
+        .screen { display: none; height: 100vh; width: 100vw; text-align: center; }
+        .screen.active { display: flex; flex-direction: column; align-items: center; }
+        #hub-screen.active { display: block; }
+
+        /* 1. NIGHT SCREEN (The Scary Part) */
+        #night-screen { background: black; color: red; justify-content: center; }
+        .pulse { animation: pulse 2s infinite; font-size: 4em; font-weight: bold; }
+        @keyframes pulse { 0% { opacity: 0.5; } 50% { opacity: 1; } 100% { opacity: 0.5; } }
+
+        /* 2. DAY HUB (The 3D City Map) */
+        #hub-screen {
+            background: linear-gradient(to bottom, #0f0c29, #302b63, #24243e);
+            position: relative;
+        }
+        /* Simulating the 3D Buildings with CSS boxes for now */
+        .building {
+            position: absolute; border: 2px solid white; background: rgba(255,255,255,0.1);
+            cursor: pointer; display: flex; align-items: center; justify-content: center;
+        }
+        #b-library { top: 20%; left: 10%; width: 100px; height: 100px; border-color: lime; }
+        #b-townhall { top: 40%; left: 40%; width: 150px; height: 150px; border-color: gold; }
+
+        /* 3. LIBRARY INTERFACE */
+        #library-screen { background: #002200; color: #00ff00; padding: 20px; }
+        input { background: black; border: 1px solid lime; color: lime; padding: 10px; font-size: 1.2em; }
+        button { background: lime; color: black; border: none; padding: 10px 20px; font-size: 1.2em; cursor: pointer; }
+
+    </style>
+</head>
+<body>
+
+    <div id="night-screen" class="screen">
+        <div class="pulse">NIGHT</div>
+        <p>Stay inside. The Infected are hunting.</p>
+    </div>
+
+    <div id="hub-screen" class="screen">
+        <h2 id="welcome-msg" style="padding-top:20px;">Welcome to the City</h2>
+
+        <div id="b-library" class="building" onclick="openLibrary()">LIBRARY</div>
+        <div id="b-townhall" class="building">TOWN HALL<br>(Voting)</div>
+
+        <div id="mafia-controls" style="display:none; position:absolute; bottom:20px; width:100%; text-align:center;">
+            <button style="background:red; color:white;" onclick="castKillVote()">KILL TARGET</button>
+        </div>
+    </div>
+
+    <div id="library-screen" class="screen">
+        <h1>THE ARCHIVES</h1>
+        <p>TASK: Search the 'Medical Records' for Patient X's heart rate.</p>
+        <input type="text" id="codeInput" placeholder="Enter Code...">
+        <button onclick="submitCode()">VERIFY</button>
+        <p id="lib-result"></p>
+        <br><br>
+        <button onclick="goHome()" style="background:transparent; color:lime; border:1px solid lime;">Back to City</button>
+    </div>
+
+    <script>
+        const socket = io();
+
+        // Get UUID from URL (e.g., ?id=uuid-1)
+        const params = new URLSearchParams(window.location.search);
+        const myId = params.get('id');
+        let myRole = "";
+
+        // JOIN GAME
+        socket.emit('join', myId);
+
+        // RECEIVE GAME STATE
+        socket.on('gameState', (data) => {
+            myRole = data.player.role;
+            document.getElementById('welcome-msg').innerText = `Welcome, ${data.player.name}`;
+
+            if (data.isNight) {
+                // IT IS NIGHT TIME
+                if (myRole === "MAFIA" || myRole === "DOCTOR") {
+                    // Mafia/Doctor can still see the Hub
+                    showScreen('hub-screen');
+                    if(myRole === "MAFIA") document.getElementById('mafia-controls').style.display = 'block';
+                } else {
+                    // Everyone else gets the SCARY RED SCREEN
+                    showScreen('night-screen');
+                }
+            } else {
+                // IT IS DAY TIME - Everyone sees the Hub
+                showScreen('hub-screen');
+            }
+        });
+
+        // LIBRARY LOGIC
+        function submitCode() {
+            const code = document.getElementById('codeInput').value;
+            socket.emit('submitCode', { id: myId, code: code });
+        }
+
+        socket.on('alibiSuccess', (msg) => {
+            document.getElementById('lib-result').innerText = msg;
+            document.getElementById('lib-result').style.color = "cyan";
+        });
+
+        socket.on('alibiFail', (msg) => {
+            document.getElementById('lib-result').innerText = msg;
+            document.getElementById('lib-result').style.color = "red";
+        });
+
+        // NAVIGATION HELPERS
+        const screens = document.querySelectorAll('.screen');
+        const screenCache = {};
+        screens.forEach(s => screenCache[s.id] = s);
+
+        function showScreen(screenId) {
+            screens.forEach(s => s.classList.remove('active'));
+            const el = screenCache[screenId];
+            if (el) {
+                el.classList.add('active');
+            }
+        }
+
+        function openLibrary() { showScreen('library-screen'); }
+        function goHome() { showScreen('hub-screen'); }
+        function castKillVote() { socket.emit('mafiaVote', 'uuid-3'); alert('Kill Vote Sent!'); }
+
+    </script>
+</body>
+</html>
